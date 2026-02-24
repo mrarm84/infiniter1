@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zoomer Outer - Infinite Regression Zoom</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: #1a1a1a;
+            color: #ffffff;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        .container {
+            display: flex;
+            height: 100vh;
+        }
+
+        /* Sidebar Controls */
+        .sidebar {
+            width: 320px;
+            background: rgba(30, 30, 30, 0.95);
+            padding: 20px;
+            border-right: 1px solid #333;
+            overflow-y: auto;
+            flex-shrink: 0;
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        .control-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 13px;
+            color: #aaa;
+        }
+
+        .control-group input,
+        .control-group select {
+            width: 100%;
+            padding: 10px;
+            background: #2a2a2a;
+            border: 1px solid #444;
+            color: #fff;
+            font-size: 14px;
+            border-radius: 4px;
+        }
+
+        .control-group input:focus,
+        .control-group select:focus {
+            outline: none;
+            border-color: #00ff88;
+        }
+
+        .btn {
+            padding: 12px 20px;
+            background: #00ff88;
+            border: none;
+            color: #000;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: background 0.2s;
+            font-size: 14px;
+        }
+
+        .btn:hover {
+            background: #00dd77;
+        }
+
+        .btn:disabled {
+            background: #555;
+            cursor: not-allowed;
+        }
+
+        .btn-danger {
+            background: #ff4444;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #dd3333;
+        }
+
+        .buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .status {
+            margin-top: 10px;
+            font-size: 12px;
+            color: #888;
+        }
+
+        .error { color: #ff4444; margin-top: 10px; font-size: 12px; }
+        .success { color: #00ff88; margin-top: 10px; font-size: 12px; }
+
+        .progress-bar {
+            width: 100%;
+            height: 4px;
+            background: #333;
+            margin-top: 10px;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            background: #00ff88;
+            width: 0%;
+            transition: width 0.3s;
+        }
+
+        /* Main Content Area */
+        .main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .main-header {
+            padding: 15px 20px;
+            background: #222;
+            border-bottom: 1px solid #333;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .main-header h3 { font-size: 14px; color: #888; }
+        .main-header span { font-size: 11px; color: #666; }
+
+        /* Photo Grid */
+        .photo-grid-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        .photo-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 50px;
+            align-items: center;
+        }
+
+        .photo-card {
+            position: relative;
+            background: #222;
+            border-radius: 8px;
+            overflow: hidden;
+            cursor: crosshair;
+            border: 3px solid #444;
+            transition: border-color 0.2s, transform 0.2s;
+            width: 100%;
+            max-width: 1200px; /* Large but fits most screens */
+        }
+
+        .res-badge {
+            position: absolute;
+            bottom: 8px;
+            left: 8px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 10px;
+            color: #aaa;
+            z-index: 10;
+        }
+
+        .photo-card:hover {
+            border-color: #666;
+        }
+
+        .photo-card.editing {
+            border-color: #ff4444;
+            box-shadow: 0 0 15px rgba(255, 68, 68, 0.3);
+        }
+
+        .photo-card.has-selection {
+            border-color: #00ff88;
+        }
+
+        .photo-card img {
+            width: 100%;
+            height: auto;
+            display: block;
+            background: #000;
+        }
+
+        .card-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: auto;
+        }
+
+        .photo-number {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: bold;
+            z-index: 10;
+        }
+
+        .card-tools {
+            position: absolute;
+            bottom: 8px;
+            right: 8px;
+            display: flex;
+            gap: 5px;
+            z-index: 10;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .photo-card:hover .card-tools {
+            opacity: 1;
+        }
+
+        .tool-btn {
+            padding: 4px 8px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid #444;
+            color: #fff;
+            font-size: 10px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .tool-btn:hover { background: #333; }
+        .tool-btn.danger { color: #ff4444; }
+
+        .dismiss-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: rgba(255, 68, 68, 0.8);
+            border: none;
+            color: white;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 16px;
+            line-height: 1;
+            z-index: 10;
+        }
+
+        /* Preview Modal */
+        .preview-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.95);
+            z-index: 2000;
+            display: none;
+            flex-direction: column;
+        }
+
+        .preview-modal.active {
+            display: flex;
+        }
+
+        .preview-header {
+            padding: 15px 20px;
+            background: #222;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #333;
+        }
+
+        .preview-controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        .preview-controls label {
+            font-size: 12px;
+            color: #888;
+        }
+
+        .preview-controls input[type="range"] {
+            width: 100px;
+        }
+
+        .preview-content {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        #previewCanvas {
+            max-width: 100%;
+            max-height: 100%;
+            background: #000;
+        }
+
+        .preview-footer {
+            padding: 15px 20px;
+            background: #222;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            border-top: 1px solid #333;
+        }
+
+        /* Resolution selector */
+        .resolution-options {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+
+        .resolution-options button {
+            padding: 6px 12px;
+            background: #333;
+            border: 1px solid #444;
+            color: #fff;
+            font-size: 12px;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+
+        .resolution-options button.active {
+            background: #00ff88;
+            color: #000;
+            border-color: #00ff88;
+        }
+
+        .resolution-options button:hover {
+            background: #444;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <h2 style="margin-bottom: 20px; font-size: 20px;">Zoomer Outer</h2>
+            
+            <div class="control-group">
+                <label>Search Term</label>
+                <input type="text" id="searchTerm" value="TV in room" placeholder="e.g., TV in a room">
+            </div>
+
+            <div class="control-group">
+                <label>Number of Photos</label>
+                <input type="number" id="photoCount" min="2" max="50" value="8">
+            </div>
+
+            <div class="control-group">
+                <label>Image Source</label>
+                <select id="imageSource">
+                    <option value="picsum">Picsum (Free - Random)</option>
+                    <option value="pexels" selected>Pexels (API Key)</option>
+                </select>
+            </div>
+
+            <div class="control-group" id="apiKeyGroup">
+                <label>API Key</label>
+                <input type="text" id="apiKey" value="vOK1gimP31jUp9dHMBpknIFppmT1voQ7QcNAbRakxrS8B8ZDxSE1rE2I" placeholder="Enter your Pexels API key">
+                <div class="status" style="font-size: 11px; color: #666;">
+                    Get free key at: pexels.com/api
+                </div>
+            </div>
+
+            <div class="buttons">
+                <button class="btn" id="downloadBtn">Download Photos</button>
+            </div>
+
+            <hr style="border: none; border-top: 1px solid #333; margin: 25px 0;">
+
+            <div class="control-group">
+                <label>Video URL (YouTube or File)</label>
+                <div style="display: flex; gap: 5px; margin-bottom: 8px;">
+                    <select id="videoSource" style="width: auto; padding: 8px;">
+                        <option value="youtube">YouTube</option>
+                        <option value="file">Local File</option>
+                    </select>
+                    <input type="text" id="videoUrl" placeholder="Paste link here" style="flex: 1;">
+                </div>
+                
+                <div id="fileUploadGroup" style="display: none;">
+                    <label class="btn" style="display: block; text-align: center; background: #333; color: #00ff88; border: 1px solid #444;">
+                        Select Local Video File
+                        <input type="file" id="videoFile" accept="video/*" style="display: none;">
+                    </label>
+                </div>
+            </div>
+
+            <div class="buttons">
+                <button class="btn" id="loadVideoBtn">Load Video</button>
+            </div>
+
+            <div class="buttons" style="margin-top: 10px;">
+                <button class="btn" id="setAllFullBtn" style="background: #444; color: #00ff88; font-size: 11px;">Set All to Full Image</button>
+            </div>
+
+            <div class="progress-bar" id="downloadProgress" style="display: none;">
+                <div class="progress-bar-fill" id="downloadProgressFill"></div>
+            </div>
+            <div class="status" id="downloadProgressText" style="display: none;"></div>
+
+            <div class="buttons" style="margin-top: 15px;">
+                <button class="btn btn-danger" id="clearBtn">Clear All</button>
+            </div>
+
+            <div class="status" id="status">Ready</div>
+            <div class="error" id="error"></div>
+            <div class="success" id="success"></div>
+
+            <hr style="border: none; border-top: 1px solid #333; margin: 25px 0;">
+
+            <div class="control-group">
+                <label>Zoom Duration (seconds per transition)</label>
+                <input type="number" id="zoomDuration" min="1" max="10" value="3" step="0.5">
+            </div>
+
+            <div class="control-group">
+                <label>Export Resolution</label>
+                <div class="resolution-options">
+                    <button data-width="640" data-height="480">640p</button>
+                    <button data-width="1280" data-height="720" class="active">720p</button>
+                    <button data-width="1920" data-height="1080">1080p</button>
+                    <button data-width="2560" data-height="1440">1440p</button>
+                </div>
+            </div>
+
+            <div class="buttons">
+                <button class="btn" id="generateBtn" disabled>GENERATE</button>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="main">
+            <div class="photo-grid-container">
+                <div class="photo-grid" id="photoGrid">
+                    <!-- Photos will be rendered here -->
+                    <div style="color: #666; text-align: center; padding: 40px; grid-column: 1/-1;">
+                        Download photos to begin
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Preview Modal -->
+    <div class="preview-modal" id="previewModal">
+        <div class="preview-header">
+            <h3>Preview</h3>
+            <div class="preview-controls">
+                <label>Speed:</label>
+                <input type="range" id="previewSpeed" min="0.25" max="2" step="0.25" value="1">
+                <span id="speedLabel">1x</span>
+            </div>
+            <button class="dismiss-btn" id="modalCloseX" style="position: static; margin-left: 20px;">×</button>
+        </div>
+        <div class="preview-content">
+            <canvas id="previewCanvas"></canvas>
+        </div>
+        <div class="preview-footer">
+            <div style="flex: 1; display: flex; align-items: center; gap: 15px; margin-right: 20px;">
+                <label style="font-size: 12px; color: #888;">Timeline:</label>
+                <input type="range" id="timelineSlider" min="0" max="1000" value="0" style="flex: 1;">
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <button class="btn" id="playPauseBtn">⏸ Pause</button>
+                <button class="btn" id="stopBtn" style="background: #444; color: #fff;">⏹ Stop</button>
+                <button class="btn" id="exportBtn">⬇ Export WebM</button>
+                <button class="btn btn-danger" id="closePreviewBtn">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.7/dist/umd/ffmpeg.js"></script>
+    <script src="https://unpkg.com/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
